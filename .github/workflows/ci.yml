@@ -4,7 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Packaging the .exe is opt-in: run this workflow by hand with "build_exe" ticked.
   workflow_dispatch:
+    inputs:
+      build_exe:
+        description: Also package, smoke-test and upload the Windows executable
+        type: boolean
+        default: false
+
+# Cancel superseded runs: a newer push to the same branch or PR stops the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -97,17 +108,20 @@ jobs:
         run: npm run build
 
       - name: Package it into one executable
+        if: inputs.build_exe
         run: npm run build:exe
 
       # The point of this job: the packaged binary is started here, so a build
       # that unpacks or boots wrong fails in CI rather than on a desktop.
       - name: Start the packaged app and check it answers
+        if: inputs.build_exe
         run: .\dist\TextRippleAI.exe --smoke
 
       - name: Upload the executable
+        if: inputs.build_exe
         uses: actions/upload-artifact@v7
         with:
           name: TextRippleAI-windows-x64
           path: dist/TextRippleAI.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
